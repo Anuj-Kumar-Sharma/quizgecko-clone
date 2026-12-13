@@ -2,8 +2,16 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import RunnableLambda
 from langchain_openrouter import ChatOpenRouter
 from openai import OpenAI
+from pydantic import BaseModel
 
 from quizgecko.core.config import settings
+
+def get_structured_model(schema: type[BaseModel]):
+    """Return the text model, set up to answer with a validated `schema` object."""
+    model = require_model(settings.openrouter_text_model, "OPENROUTER_TEXT_MODEL")
+    # Only use providers that can follow the schema.
+    llm = get_chat_model(model, openrouter_provider={"require_parameters": True})
+    return llm.with_structured_output(schema, method="json_schema", strict=True)
 
 
 def get_chat_model(model: str, **options) -> ChatOpenRouter:

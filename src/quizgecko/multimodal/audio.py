@@ -1,9 +1,6 @@
-
 from pathlib import Path
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import RunnableLambda
-from pydantic import BaseModel, Field
 
 from quizgecko.core.config import settings
 from quizgecko.core.llm import (
@@ -12,6 +9,7 @@ from quizgecko.core.llm import (
     get_openrouter_client,
     require_model,
 )
+from quizgecko.multimodal.structured import ExtractedContent
 
 AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".m4a", ".ogg", ".webm", ".aac"}
 MAX_AUDIO_BYTES = 25 * 1024 * 1024  # upload limit of the transcription endpoint
@@ -26,19 +24,12 @@ SUMMARY_PROMPT = ChatPromptTemplate.from_messages(
     ]
 )
 
-class TranscriptSegment(BaseModel):
-    start: float  # seconds from the beginning
-    end: float
-    text: str
 
-class Transcript(BaseModel):
-    text: str
-    segments: list[TranscriptSegment] = Field(default_factory=list)
-    metadata: dict = Field(default_factory=dict)
+def read_audio(path: str | Path) -> ExtractedContent:
+    """Transcribe an audio file. Paid.
 
-
-def transcribe_audio(path: str | Path) -> Transcript:
-    """Transcribe a local audio file, with timestamps when the model gives them."""
+    If the model gives timestamps, each segment starts with its times: [0s-30s] ...
+    """
     path = Path(path)
     if path.suffix.lower() not in AUDIO_EXTENSIONS:
         raise ValueError(f"Unsupported audio type: {path.suffix or path.name}")
@@ -46,7 +37,6 @@ def transcribe_audio(path: str | Path) -> Transcript:
         raise FileNotFoundError(f"Audio file not found: {path}")
     if path.stat().st_size > MAX_AUDIO_BYTES:
         raise ValueError(f"{path.name} is over 25 MB. Split or compress it first.")
-    
     model = require_model(settings.openrouter_audio_model, "OPENROUTER_AUDIO_MODEL")
 
     # "verbose_json" asks for timestamps. Some models reject it.
@@ -61,19 +51,23 @@ def transcribe_audio(path: str | Path) -> Transcript:
     if not text:
         raise RuntimeError("The transcription came back empty. Does the file have speech?")
 
-    segments = [
-        TranscriptSegment(start=s.start, end=s.end, text=s.text.strip())
-        for s in getattr(response, "segments", None) or []
-    ]
+    segments = getattr(response, "segments", None) or []
+    if segments:  # no timestamps: keep the plain text, do not invent any
+        # Joined with spaces: a segment can end in the middle of a sentence.
+        lines = []
+        for segment in segments:
+            times = f"[{segment.start:.0f}s-{segment.end:.0f}s]"
+            lines.append(f"{times} {segment.text.strip()}")
+        text = " ".join(lines)
 
-    metadata = {"filename": path.name, "extraction_method": "transcription", "model": model}
-    # Only record what the provider actually returned.
-    for name in ("language", "duration"):
-        value = getattr(response, name, None)
-        if value is not None:
-            metadata[name] = value
+# [0:05-1:15] actual content here, lasdjflkasdjfk asldfjklasdf [2:14-3:20] lasdjf asldjfals dfl asdflj]
 
-    return Transcript(text=text, segments=segments, metadata=metadata)
+    return ExtractedContent(
+        source_type="audio",
+        title=path.stem,
+        content=text,
+        metadata={"filename": path.name, "extraction_method": "transcription"},
+    )
 
 
 def summarize_audio(path: str | Path) -> str:
@@ -81,12 +75,6 @@ def summarize_audio(path: str | Path) -> str:
     # Checked first, so a missing setting fails before we pay for transcription.
     model = require_model(settings.openrouter_text_model, "OPENROUTER_TEXT_MODEL")
 
-    chain = (
-        # RunnableLambda turns an ordinary function into a chain step.
-        RunnableLambda(transcribe_audio)
-        | RunnableLambda(lambda transcript: {"transcript": transcript.text})
-        | SUMMARY_PROMPT
-        | get_chat_model(model)
-        | TEXT_OUTPUT
-    )
-    return chain.invoke(path)
+    transcript = read_audio(path).content
+    chain = SUMMARY_PROMPT | get_chat_model(model) | TEXT_OUTPUT
+    return chain.invoke({"transcript": transcript})

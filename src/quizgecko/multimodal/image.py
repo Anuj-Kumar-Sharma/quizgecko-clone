@@ -4,6 +4,7 @@ from pathlib import Path
 from langchain_core.prompts import ChatPromptTemplate
 
 from quizgecko.core.config import settings
+from quizgecko.multimodal.structured import ExtractedContent
 from quizgecko.core.llm import TEXT_OUTPUT, get_chat_model, require_model
 
 IMAGE_TYPES = {
@@ -50,3 +51,20 @@ def understand_image(image_url: str, prompt: str) -> str:
     chain = IMAGE_PROMPT | get_chat_model(model) | TEXT_OUTPUT
     
     return chain.invoke({"prompt": prompt, "image_url": image_url})
+
+READ_PROMPT = (
+    "This image is learning material. Write down all the text in it, then describe "
+    "what it shows and how the parts connect. Use only what is visible."
+)
+
+
+def read_image(path: str | Path) -> ExtractedContent:
+    """An image file as searchable text. Paid."""
+    path = Path(path)
+    text = understand_image(image_file_to_data_url(path), READ_PROMPT)
+    return ExtractedContent(
+        source_type="image",
+        title=path.stem,
+        content=text,
+        metadata={"filename": path.name, "extraction_method": "vision"},
+    )
