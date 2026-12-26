@@ -68,6 +68,16 @@ def workspace_filter(workspace_id: str, source_id: str | None = None) -> models.
 def _equals(key: str, value: str) -> models.FieldCondition:
     return models.FieldCondition(key=key, match=models.MatchValue(value=value))
 
+def delete_vectors(
+    client: QdrantClient, workspace_id: str, source_id: str
+) -> None:
+    """Delete one source's chunks from every collection of ours."""
+    selector = models.FilterSelector(filter=workspace_filter(workspace_id, source_id))
+    for collection in client.get_collections().collections:
+        # There is one collection per embedding model that has been used.
+        if collection.name.startswith("quizgecko_"):
+            client.delete(collection.name, points_selector=selector)
+
 
 def replace_source(
     store: QdrantVectorStore, chunks: list[Document], workspace_id: str, source_id: str

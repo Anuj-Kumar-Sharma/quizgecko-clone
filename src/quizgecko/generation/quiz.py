@@ -15,7 +15,6 @@ from quizgecko.generation.material import (
 
 OPTIONS_PER_QUESTION = 4
 
-
 class InvalidArtifactError(ValueError):
     """The model's output failed our checks."""
 
