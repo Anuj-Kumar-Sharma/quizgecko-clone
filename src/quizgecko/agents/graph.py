@@ -174,6 +174,7 @@ def run_workflow(
     options: dict | None = None,
     store: QdrantVectorStore | None = None,
     blueprint: LearningBlueprint | None = None,
+    config: dict | None = None,
 ) -> dict[str, ArtifactResult]:
     """Generate the requested artifacts. Saving them is up to the caller."""
     requested = list(dict.fromkeys(artifact_types))  # asking twice makes it once
@@ -187,7 +188,8 @@ def run_workflow(
             "options": options or {},
             "store": store,
             "blueprint": blueprint,
-        }
+        },
+        config=config
     )
 
     results = {}

@@ -11,6 +11,7 @@ from quizgecko.agents.graph import ArtifactType, run_workflow
 from quizgecko.api.artifacts import load_material
 from quizgecko.api.dependencies import get_current_workspace, get_store
 from quizgecko.db import queries
+from quizgecko.core.tracing import tracing_config
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,6 @@ class GenerateResponse(BaseModel):
     results: dict[str, Outcome]
 
 
-
 @router.post("", response_model_exclude_none=True)
 def generate(
     request: GenerateRequest,
@@ -50,6 +50,7 @@ def generate(
         request.model_dump(exclude={"artifact_types"}),
         store=store,
         blueprint=blueprint,
+        config=tracing_config("generate", str(workspace["id"]))
     )
 
     outcomes = {}

@@ -10,7 +10,7 @@ from quizgecko.core.llm import get_chat_model, require_model
 
 from quizgecko.core.llm import get_structured_model
 
-SourceType = Literal["pdf", "image", "audio", "text", "docx", "pptx"]
+SourceType = Literal["pdf", "image", "audio", "text", "docx", "pptx", "web"]
 
 EXTRACTION_PROMPT = ChatPromptTemplate.from_messages(
     [

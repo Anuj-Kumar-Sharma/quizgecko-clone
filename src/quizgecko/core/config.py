@@ -19,6 +19,16 @@ class Settings(BaseSettings):
     max_upload_mb: int = 25  # the transcription endpoint's own limit
     max_sources_per_workspace: int = 20
     max_question_chars: int = 2000
+    tavily_api_key: str | None = None
+    max_web_chars: int = 200_000
+
+    redis_url: str = "redis://localhost:6379/0"
+    chat_memory_turns: int = 5
+    chat_memory_minutes: int = 30
+
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: str | None = None
+    langfuse_base_url: str = "https://cloud.langfuse.com"
 
     model_config = SettingsConfigDict(
         env_file=".env",  # relative to the folder you run commands from

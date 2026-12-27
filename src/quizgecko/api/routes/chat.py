@@ -10,6 +10,8 @@ from quizgecko.api.dependencies import get_current_workspace, get_store
 from quizgecko.core.config import settings
 from quizgecko.db import queries
 from quizgecko.rag.answer import RAGAnswer, SourceReference, answer_question
+from quizgecko.rag.memory import load_history, remember 
+from quizgecko.core.tracing import tracing_config
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +38,29 @@ def ask(
     store: QdrantVectorStore = Depends(get_store),
 ) -> RAGAnswer:
     """Each question is answered on its own; the history is only for reading."""
+
+    workspace_id = str(workspace["id"])
     logger.info("Question received (%d characters)", len(request.question))
-    result = answer_question(request.question, str(workspace["id"]), store=store)
+
+    history = load_history(workspace_id)
+
+    if not history:
+        # Memory expired or Redis is down: the screen still shows the chat,
+        # so "it" must mean what the user can see there.
+        history = queries.recent_messages(
+            workspace["id"], 2 * settings.chat_memory_turns
+        )
+
+    result = answer_question(
+        request.question,
+        workspace_id,
+        store=store,
+        history=history,
+        config=tracing_config("chat", workspace_id),
+    )
     sources = [source.model_dump() for source in result.sources]
     queries.save_exchange(workspace["id"], request.question, result.answer, sources)
+    remember(workspace_id, request.question, result.answer) # Caching
     logger.info("Question and answer saved to the chat history")
     return result
 

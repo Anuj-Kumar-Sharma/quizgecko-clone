@@ -6,12 +6,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from langchain_qdrant import QdrantVectorStore
-from pydantic import BaseModel
+from pydantic import BaseModel, HttpUrl
 
 from quizgecko.api.dependencies import get_current_workspace, get_store
-from quizgecko.api.uploads import SOURCE_TYPES, add_source, source_id_for
+from quizgecko.api.uploads import SOURCE_TYPES, add_source, source_id_for, add_web_source
 from quizgecko.core.config import settings
 from quizgecko.db import queries
+from quizgecko.multimodal.web import read_url
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,31 @@ class SourceResponse(BaseModel):
     filename: str
     source_type: str
     created_at: datetime
+
+class UrlRequest(BaseModel):
+    url: HttpUrl  
+
+def check_source_limit(workspace_id: UUID, name: str) -> None:
+    """Adding the same name again replaces it, so only new ones count."""
+    is_new = queries.find_source(source_id_for(workspace_id, name), workspace_id) is None
+    count = len(queries.list_sources(workspace_id))
+    if is_new and count >= settings.max_sources_per_workspace:
+        raise HTTPException(409, "This workspace has reached its limit of sources")
+
+@router.post("/url", status_code=201)
+def add_url(
+    request: UrlRequest,
+    workspace: dict = Depends(get_current_workspace),
+    store: QdrantVectorStore = Depends(get_store),
+) -> SourceResponse:
+    """Extract one web page and index it. Paid."""
+    if not settings.tavily_api_key:
+        raise HTTPException(503, "Web links are off: TAVILY_API_KEY is not set")
+    url = str(request.url)
+    if len(url) > 500:
+        raise HTTPException(400, "The link is too long")
+    check_source_limit(workspace["id"], url)
+    return add_web_source(workspace["id"], read_url(url), store)
 
 @router.post("/upload", status_code=201)
 def upload_source(

@@ -104,6 +104,20 @@ def list_messages(workspace_id: UUID) -> list[dict]:
         ).fetchall()
 
 
+def recent_messages(workspace_id: UUID, limit: int) -> list[tuple[str, str]]:
+    """The newest messages, oldest first, as (role, text) for a LangChain prompt."""
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT role, content FROM chat_messages WHERE workspace_id = %s "
+            "ORDER BY created_at DESC, role LIMIT %s",
+            (workspace_id, limit),
+        ).fetchall()
+    return [
+        ("human" if row["role"] == "user" else "ai", row["content"])
+        for row in reversed(rows)
+    ]
+
+
 # --- artifacts: the quiz, the mind map and the blueprint ------------------------
 
 ARTIFACT_COLUMNS = "id, title, content, created_at"
