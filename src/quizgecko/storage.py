@@ -2,6 +2,7 @@ from pathlib import Path
 
 import boto3
 from botocore.exceptions import ClientError
+from botocore.config import Config
 
 from quizgecko.core.config import settings
 
@@ -14,6 +15,7 @@ def get_client():
         aws_access_key_id=settings.s3_access_key or None,
         aws_secret_access_key=settings.s3_secret_key or None,
         region_name=settings.s3_region or None,
+        config=Config(s3={"addressing_style": settings.s3_addressing_style or "auto"}),
     )
 
 

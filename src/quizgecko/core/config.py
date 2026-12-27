@@ -16,11 +16,14 @@ class Settings(BaseSettings):
     s3_secret_key: str = "quizgecko-secret"
     s3_bucket: str = "quizgecko"
     s3_region: str = ""  # empty for MinIO
+    s3_addressing_style: str = ""
     max_upload_mb: int = 25  # the transcription endpoint's own limit
     max_sources_per_workspace: int = 20
     max_question_chars: int = 2000
     tavily_api_key: str | None = None
     max_web_chars: int = 200_000
+
+    frontend_dir: str = "frontend/dist"
 
     redis_url: str = "redis://localhost:6379/0"
     chat_memory_turns: int = 5

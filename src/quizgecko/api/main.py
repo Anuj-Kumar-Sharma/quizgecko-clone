@@ -1,16 +1,20 @@
 import logging
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import psycopg
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from langchain_core.exceptions import OutputParserException
 
 from quizgecko.api.routes import workspaces, sources, chat, generate, quizzes, mind_maps
 from quizgecko.db.connection import create_tables
 from quizgecko.generation.quiz import InvalidArtifactError
+
+from quizgecko.api.frontend import serve_frontend 
+from quizgecko.core.config import settings
 
 # Show our own INFO messages; other libraries stay at warnings only.
 logging.basicConfig(
@@ -49,6 +53,8 @@ def health() -> dict[str, str]:
     """The API is running. This does not check the databases."""
     return {"status": "ok"}
 
+serve_frontend(app, settings.frontend_dir) 
+
 # --- errors: a clear message for the client, the details in the server log ------
 
 
@@ -84,3 +90,22 @@ def unexpected(request: Request, error: Exception) -> JSONResponse:
     return error_response(502, "A service the app depends on failed. Try again.")
 
 
+# --- the React app ---------------------------------------------------------------
+# The Docker image puts the built frontend in frontend/dist. In local development
+# that folder is absent and Vite serves the app, so nothing is mounted. This must
+# stay the last route: it answers every GET that nothing above matched.
+
+FRONTEND_DIR = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+if (FRONTEND_DIR / "index.html").is_file():
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "Not found")
+        file = (FRONTEND_DIR / path).resolve()
+        # A real built file (JS, CSS, icons) is served as is, and never one outside dist.
+        if path and file.is_file() and file.is_relative_to(FRONTEND_DIR):
+            return FileResponse(file)
+        # Anything else is a page of the single-page app: let the router handle it.
+        return FileResponse(FRONTEND_DIR / "index.html")
